@@ -21,6 +21,6 @@ One chapter for each phase in [PLAN.md](../PLAN.md). Read the steps and hints, w
 
 There is no chapter 13. The tests are inside each chapter.
 
-**What was checked:** the C# code of chapters 1–3 was built, and the tests passed, in a temporary copy of the repo (December 2026). The web page was tested in Chrome with a real local API. The GitHub Pages workflow, the Azure commands, the running Function and the real OCR call were **not** run.
+**What was checked:** the C# code of chapters 1–3 was built, and the tests passed, in a temporary copy of the repo (December 2026). The web page was tested in Chrome with a real local API. The GitHub Pages workflow, the Azure commands, the running Function, the real OCR call, and the DBeaver and Storage Explorer steps were **not** run.
 
 New chapter: copy [_TEMPLATE.md](_TEMPLATE.md).

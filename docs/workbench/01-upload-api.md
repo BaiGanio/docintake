@@ -393,6 +393,39 @@ Then open `http://localhost:5014` and upload the same file on the page.
 
 **Hint:** `ok.pdf` is not a real PDF. It only has the right first bytes. Make the real fake letters for Chapter 3.
 
+#### Look inside: SQL and files
+
+**SQL, with DBeaver**
+
+1. Click **New Database Connection** and pick **SQL Server**.
+2. Fill in these values:
+
+   | Field | Value |
+   |---|---|
+   | Host | `localhost` |
+   | Port | `1433` |
+   | Database | `docintake` |
+   | Authentication | SQL Server Authentication |
+   | User name | `sa` |
+   | Password | `SQL_SA_PASSWORD` from `.env` |
+
+3. Tick **Trust server certificate**.
+4. Click **Test Connection**, then **Finish**.
+5. Open `docintake` → Schemas → `dbo` → Tables → `Documents`. Your upload is one row.
+
+**Files, with Azure Storage Explorer**
+
+1. Install it: `brew install --cask microsoft-azure-storage-explorer`.
+2. Open it and skip the sign-in. You need no Azure account.
+3. Open Emulator & Attached → Storage Accounts → (Emulator - Default Ports) → Blob Containers → `incoming`.
+4. Open the folders until you see the file.
+
+**Hints**
+- The SQL container signs its own certificate. Without the tick, DBeaver refuses it.
+- Before Step 7, `docintake` does not exist. Connect to `master` to test the connection earlier.
+- `incoming` appears after the first upload.
+- `ok.pdf` does not open in a PDF viewer, because it is not a real PDF.
+
 ### Step 10 — Show the page on GitHub Pages
 
 1. Create `.github/workflows/pages.yml`.
