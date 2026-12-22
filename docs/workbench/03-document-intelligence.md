@@ -40,6 +40,8 @@ az role assignment create --role "Cognitive Services User" \
 - `FormRecognizer` is the old name. Azure still uses it here.
 - Login with your identity works only with `--custom-domain`.
 
+**Commit:** none. This step only changes Azure.
+
 ### Step 2 — Map labels to fields
 
 Create `src/DocIntake.Core/Ocr/FieldMapper.cs`. Input: pairs from OCR. Output: always the same 5 fields.
@@ -101,6 +103,8 @@ public static class FieldMapper
 
 </details>
 
+**Commit:** `feat(core): map ocr labels to fields`
+
 ### Step 3 — The real client
 
 ```bash
@@ -153,6 +157,8 @@ public sealed class DocumentIntelligenceOcrClient(
 
 </details>
 
+**Commit:** `feat(worker): add document intelligence client`
+
 ### Step 4 — Switch with a setting
 
 In `src/DocIntake.Functions/Program.cs`, replace the `FakeOcrClient` line. Add these usings:
@@ -192,6 +198,8 @@ else
 
 </details>
 
+**Commit:** `feat(worker): choose fake or real ocr by setting`
+
 ### Step 5 — Settings
 
 In `local.settings.json`, set `DocumentIntelligence__Endpoint` and `"Ocr__UseFake": "false"`.
@@ -199,6 +207,8 @@ In `local.settings.json`, set `DocumentIntelligence__Endpoint` and `"Ocr__UseFak
 In `host.json`, set `"maxConcurrentCalls": 1`.
 
 **Hint:** the free tier allows 1 call per second. Four workers at once only make more 429 errors.
+
+**Commit:** `chore(worker): process one message at a time` (only `host.json`)
 
 ### Step 6 — Make samples and try them
 
@@ -209,6 +219,8 @@ In `host.json`, set `"maxConcurrentCalls": 1`.
 5. Upload all three. Use `type=image/jpeg` for the photo.
 
 **Hint:** the field values are not saved yet. That is Chapter 4. For now, look at the names and confidence in the log.
+
+**Commit:** `chore(samples): add fake referral documents`
 
 ## Tests
 
@@ -258,6 +270,8 @@ public class FieldMapperTests
 }
 ```
 
+**Commit:** `test(core): cover field mapper`
+
 ## Done when
 
 - [ ] `dotnet test` passes.
@@ -297,4 +311,4 @@ The automated tests do not call the real service. I check it by hand with three 
 
 ## Commit
 
-`feat(ocr): add document intelligence client and field mapping`
+You made one small commit after each step. `git status` must show nothing left to commit.

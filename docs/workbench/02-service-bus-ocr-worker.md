@@ -42,6 +42,8 @@ az role assignment create --role "Azure Service Bus Data Owner" \
 - You can turn on duplicate detection only when you create the queue.
 - A new role can take a few minutes to work. `Unauthorized` right after this step is normal.
 
+**Commit:** none. This step only changes Azure.
+
 ### Step 2 — Send the message from the API
 
 ```bash
@@ -143,6 +145,10 @@ builder.Services.AddSingleton<IDocumentQueue, ServiceBusDocumentQueue>();
 
 </details>
 
+**Hint:** the API tests from Chapter 1 can fail from here until you change the helper in [Tests](#tests).
+
+**Commit:** `feat(api): send document message to service bus`
+
 ### Step 3 — The OCR contract
 
 Create `src/DocIntake.Core/Ocr/Ocr.cs`: the records, `IOcrClient`, `IDocumentFiles` and `OcrRules`.
@@ -179,6 +185,8 @@ public static class OcrRules
 ```
 
 </details>
+
+**Commit:** `feat(core): add ocr contract and review rules`
 
 ### Step 4 — DocumentProcessor
 
@@ -237,6 +245,8 @@ public sealed class DocumentProcessor(DocIntakeDb db, IDocumentFiles files, IOcr
 ```
 
 </details>
+
+**Commit:** `feat(core): add document processor`
 
 ### Step 5 — The Function
 
@@ -381,6 +391,8 @@ builder.Build().Run();
 
 </details>
 
+**Commit:** `feat(worker): add ocr worker with fake ocr`
+
 ### Step 6 — Local settings
 
 ```bash
@@ -395,6 +407,8 @@ Set `ServiceBus__fullyQualifiedNamespace` and the password in `Sql`. Add one lin
 
 **Hint:** `__` in a setting name becomes `:` in .NET.
 
+**Commit:** none. Git ignores `local.settings.json`.
+
 ### Step 7 — Try it by hand
 
 ```bash
@@ -405,6 +419,8 @@ cd src/DocIntake.Functions && func start        # terminal 2
 ```
 
 Upload `low.pdf` and `bad.pdf` with the `curl` line from Chapter 1. Then call `GET /documents/{id}`.
+
+**Commit:** `chore(samples): add low and failing ocr samples`
 
 ## Tests
 
@@ -489,6 +505,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 }
 ```
 
+**Commit:** `test(api): use a fake queue`
+
 ### Test 1 — The upload sends a message
 
 Add this to `UploadApiTests`:
@@ -503,6 +521,8 @@ Add this to `UploadApiTests`:
         Assert.Single(factory.Queue.Sent, m => m.DocumentId == body!.Id);
     }
 ```
+
+**Commit:** `test(api): check that an upload sends a message`
 
 ### Tests 2 and 3 — The processor
 
@@ -580,6 +600,8 @@ public class DocumentProcessorTests(ApiFactory factory) : IClassFixture<ApiFacto
 }
 ```
 
+**Commit:** `test(core): cover document processor`
+
 ## Done when
 
 - [ ] `dotnet test` passes.
@@ -615,4 +637,4 @@ The unit and integration tests do not cover the trigger, the lock or the DLQ. I 
 
 ## Commit
 
-`feat(worker): process uploads through service bus with fake ocr`
+You made one small commit after each step. `git status` must show nothing left to commit.

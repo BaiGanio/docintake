@@ -34,9 +34,13 @@ What to do, with the exact file path or command.
 
 </details>
 
+**Commit:** `type(scope): message` (or: none, and say why)
+
 ## Tests
 
 2–3 tests with exact, open code. For Azure setup chapters: a small check script.
+
+**Commit:** `test(scope): message`
 
 ## Done when
 
@@ -49,4 +53,4 @@ An honest answer. Say what is weak, not measured or not tested.
 
 ## Commit
 
-`type(scope): message`
+You made one small commit after each step. `git status` must show nothing left to commit.
