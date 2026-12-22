@@ -35,6 +35,9 @@ cd src/DocIntake.Functions && func start  # from chapter 2 on
 - Entities, DbContext, migrations and testable logic are in `DocIntake.Core`. API and Functions stay thin.
 - Let EF Core make `Document.Id` (SQL Server order). No `Guid.NewGuid()` or v7 in app code. Sort by `CreatedAt`.
 - Duplicate check is per clinic: unique index on `(ClinicId, Sha256)`.
+- Web page: one file, `src/DocIntake.Api/wwwroot/index.html`, Bootstrap, no build step. On `github.io` it shows sample data. Keep it working in both places.
+- `GET /documents` always needs `clinicId` and returns at most 50 rows.
+- The GitHub repo is public.
 - `OcrWorker` marks `Failed` and dead-letters on the 5th delivery. There is no DLQ watcher function, because it would empty the DLQ.
 - A replay from the DLQ needs status `Received` in SQL first (`docs/runbook.md`).
 - Keep EF Core on 10.x.
