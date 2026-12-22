@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DocIntake</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet"
+      integrity="sha384-sRIl4kxILFvY47J16cr9ZwB07vP4J8+LH7qKQnuqkuIAvNWLzeN8tE5YBujZqJLB" crossorigin="anonymous">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root { --blue: #1d3fbb; --ink: #14204a; --amber: #ff9d2e; --red: #c22525; }
+body { font-family: 'Instrument Sans', sans-serif; color: var(--ink); background: #fff; }
+:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
+h1 { font-weight: 600; font-size: clamp(2.2rem, 4.4vw, 4rem); letter-spacing: -.04em; line-height: 1.02; max-width: 9em; }
+h2 { font-size: 1.6rem; font-weight: 600; letter-spacing: -.02em; }
+
+.left { background: var(--blue); color: #fff; min-height: 100vh; padding: 2.5rem; display: flex; flex-direction: column; transition: background .2s; }
+.left.over { background: #0f2a8c; }
+@media (max-width: 991px) { .left { min-height: 0; } }
+#file { position: absolute; opacity: 0; width: 1px; height: 1px; }
+#file:focus-visible + .choose { outline: 3px solid var(--amber); outline-offset: 3px; }
+.choose { display: inline-block; background: #fff; color: var(--blue); font-weight: 700; font-size: 1.15rem; padding: 1rem 1.6rem; border-radius: 99px; cursor: pointer; }
+.left .form-control { background: transparent; color: #fff; border: 0; border-bottom: 2px solid #fff; border-radius: 0; padding-left: 0; max-width: 16rem; }
+.left .btn { border: 2px solid #fff; color: #fff; border-radius: 99px; font-weight: 600; padding: .6rem 1.4rem; }
+.left .btn:hover { background: #fff; color: var(--blue); }
+#message { min-height: 1.5em; overflow-wrap: anywhere; }
+
+.right { padding: 2.5rem; }
+.right .form-control { border: 2px solid #b9c4ea; border-radius: 99px; padding: .6rem 1.1rem; }
+.right .btn, .right .btn:hover { background: var(--ink); color: #fff; border-radius: 99px; padding: .6rem 1.4rem; }
+.doc { padding: 1.4rem 0; }
+.doc + .doc { border-top: 1px solid #d5dbf0; }
+.name { overflow-wrap: anywhere; }
+.id { font-size: .8rem; overflow-wrap: anywhere; color: #4b5680; }
+.track { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin: .7rem 0 .35rem; }
+.track b { height: 7px; background: #e0e5f7; border-radius: 9px; }
+.track b.on { background: var(--blue); }
+.NeedsReview b.on { background: var(--amber); }
+.Failed b.on { background: var(--red); }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="container-fluid"><div class="row">
+
+  <form id="upload" class="col-lg-6 p-0">
+    <div id="drop" class="left">
+      <p class="fw-bold fs-5">DocIntake</p>
+      <div class="my-auto py-4">
+        <h1 class="mb-4">Drop a scan anywhere on the blue</h1>
+        <input type="file" id="file" accept=".pdf,.jpg,.jpeg,.png">
+        <label for="file" class="choose">Choose a file</label>
+        <p id="picked" class="name mt-3 mb-0"></p>
+      </div>
+      <div class="d-flex flex-wrap gap-4 align-items-end">
+        <div>
+          <label for="clinic">Clinic ID</label>
+          <input id="clinic" class="form-control" value="clinic-01" pattern="[a-z0-9\-]{1,50}"
+                 title="1 to 50 characters: a-z, 0-9 or -" required>
+        </div>
+        <button id="send" class="btn">Upload document</button>
+      </div>
+      <p id="message" class="mt-3 mb-0" role="status"></p>
+    </div>
+  </form>
+
+  <main class="col-lg-6 right">
+    <h2>Your documents</h2>
+    <div id="docs"></div>
+    <h2 class="mt-5 mb-3">Find a document</h2>
+    <form id="find" class="d-flex gap-2">
+      <input id="find-id" class="form-control" aria-label="Document ID" placeholder="Document ID" required>
+      <button class="btn">Find</button>
+    </form>
+    <div id="found" class="mt-3" role="status"></div>
+    <p id="demo" class="mt-5 small" hidden>Demo page with sample data. Uploading works only when DocIntake runs on your computer.</p>
+  </main>
+
+</div></div>
+
+<template id="row">
+  <div class="doc">
+    <div class="d-flex justify-content-between gap-3"><span class="name fw-bold"></span><span class="status text-nowrap"></span></div>
+    <div class="track"><b></b><b></b><b></b></div>
+    <div class="id"></div>
+    <div class="when small"></div>
+  </div>
+</template>
+
+<script>
+// GitHub Pages has no API, so the page shows sample data there.
+const DEMO = location.hostname.endsWith('.github.io') || location.protocol === 'file:';
+const MAX_BYTES = 10 * 1024 * 1024;
+const TYPES = ['application/pdf', 'image/jpeg', 'image/png'];
+const HINT = 'PDF, JPEG or PNG, up to 10 MB';
+const STATUS = {                       // text, filled bars
+  Received: ['Waiting', 1], Processing: ['Reading', 2], NeedsReview: ['Needs review', 3],
+  Extracted: ['Ready', 3], Confirmed: ['Confirmed', 3], Failed: ['Could not read', 3]
+};
+const SAMPLES = [
+  { id: '8f3c1a52-6d0e-4b7a-9c11-08dd21f0a7e1', fileName: 'referral-cardiology.pdf', status: 'Extracted', createdAt: '2026-12-22T09:42:00Z' },
+  { id: '2b90e7d4-11fa-4c36-8e52-08dd21f0a7e2', fileName: 'blood-results.pdf', status: 'Processing', createdAt: '2026-12-22T09:40:00Z' },
+  { id: 'c471b6f8-93ce-4d18-a7b0-08dd21f0a7e3', fileName: 'referral-photo.jpg', status: 'NeedsReview', createdAt: '2026-12-21T16:15:00Z' }
+];
+
+const $ = id => document.getElementById(id);
+const say = text => { $('message').textContent = text; };
+
+// The newest 50 documents of one clinic.
+async function listDocuments(clinicId) {
+  if (DEMO) return SAMPLES;
+  const reply = await fetch('/documents?clinicId=' + encodeURIComponent(clinicId));
+  if (!reply.ok) throw new Error('HTTP ' + reply.status);
+  return reply.json();
+}
+
+// Returns the document, or null when the API does not know it. Throws when the API does not answer.
+async function getDocument(id) {
+  if (DEMO) return SAMPLES.find(d => d.id === id) ?? null;
+  const reply = await fetch('/documents/' + encodeURIComponent(id));
+  if (reply.status === 404) return null;
+  if (!reply.ok) throw new Error('HTTP ' + reply.status);
+  return reply.json();
+}
+
+function row(doc) {
+  const el = $('row').content.cloneNode(true);
+  const [text, bars] = STATUS[doc.status] ?? [doc.status, 0];
+  el.querySelector('.name').textContent = doc.fileName;
+  el.querySelector('.status').textContent = text;
+  el.querySelector('.track').classList.add(doc.status);
+  el.querySelectorAll('.track b').forEach((b, i) => b.classList.toggle('on', i < bars));
+  el.querySelector('.id').textContent = doc.id;
+  el.querySelector('.when').textContent = new Date(doc.createdAt).toLocaleString();
+  return el;
+}
+
+function note(text) {
+  const p = document.createElement('p');
+  p.className = 'mb-0 mt-3';
+  p.textContent = text;
+  return p;
+}
+
+let timer;
+async function refresh() {
+  clearTimeout(timer);
+  const clinicId = $('clinic').value;
+  if (!$('clinic').checkValidity()) return $('docs').replaceChildren(note('Enter a clinic ID to see its documents.'));
+  let waiting = false;
+  try {
+    const docs = await listDocuments(clinicId);
+    if (clinicId !== $('clinic').value) return;      // the clinic changed while we waited
+    $('docs').replaceChildren(...(docs.length ? docs.map(row) : [note('No documents yet. Upload the first one.')]));
+    waiting = docs.some(d => d.status === 'Received' || d.status === 'Processing');
+  } catch {
+    if (clinicId !== $('clinic').value) return;
+    $('docs').replaceChildren(note('The API does not answer. Check that it runs, then reload the page.'));
+  }
+  if (waiting && !DEMO) timer = setTimeout(refresh, 5000);
+}
+
+let picked = null;
+function pick(file) {
+  picked = file ?? null;
+  $('picked').textContent = picked ? picked.name : HINT;
+  say('');
+}
+
+$('file').addEventListener('change', e => pick(e.target.files[0]));
+for (const type of ['dragenter', 'dragover']) $('drop').addEventListener(type, e => { e.preventDefault(); $('drop').classList.add('over'); });
+for (const type of ['dragleave', 'drop']) $('drop').addEventListener(type, e => { e.preventDefault(); $('drop').classList.remove('over'); });
+$('drop').addEventListener('drop', e => pick(e.dataTransfer.files[0]));
+
+$('upload').addEventListener('submit', async e => {
+  e.preventDefault();
+  if (!picked) return say('Choose a file first.');
+  if (!TYPES.includes(picked.type)) return say('Only PDF, JPEG and PNG are allowed.');
+  if (picked.size > MAX_BYTES) return say('The file is larger than 10 MB.');
+  if (DEMO) return say('This is a demo page. Nothing was uploaded.');
+
+  const form = new FormData();
+  form.append('clinicId', $('clinic').value);
+  form.append('file', picked);
+  $('send').disabled = true;
+  say('Uploading…');
+  try {
+    const reply = await fetch('/documents', { method: 'POST', body: form });
+    const body = await reply.json().catch(() => ({}));
+    if (!reply.ok) return say(body.detail ?? 'The upload failed (HTTP ' + reply.status + ').');
+    const name = picked.name;
+    $('file').value = '';
+    pick(null);
+    say(reply.status === 201 ? name + ' uploaded.' : 'You uploaded this file before. Here is the same document.');
+    await refresh();
+  } catch {
+    say('The API does not answer. Check that it runs, then try again.');
+  } finally {
+    $('send').disabled = false;
+  }
+});
+
+$('find').addEventListener('submit', async e => {
+  e.preventDefault();
+  try {
+    const doc = await getDocument($('find-id').value.trim());
+    $('found').replaceChildren(doc ? row(doc) : note('No document has this ID. Copy the full ID from the list and try again.'));
+  } catch {
+    $('found').replaceChildren(note('The API does not answer. Check that it runs, then try again.'));
+  }
+});
+
+$('clinic').addEventListener('input', refresh);
+$('demo').hidden = !DEMO;
+pick(null);
+refresh();
+</script>
+</body>
+</html>
