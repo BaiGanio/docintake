@@ -1,0 +1,7 @@
+@host = http://localhost:5014
+
+GET {{host}}/health
+
+###
+# Phase 1
+# POST {{host}}/documents
