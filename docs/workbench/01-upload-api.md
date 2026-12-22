@@ -2,16 +2,18 @@
 
 ```mermaid
 flowchart LR
-    user["Clinic user"] -->|"POST /documents"| api["DocIntake.Api"]
+    user["Clinic user"] --> page["Web page: index.html"]
+    page -->|"POST /documents"| api["DocIntake.Api"]
     api -->|"1. check"| rules["UploadRules (Core)"]
     api -->|"2. save file"| blob[("Blob Storage: incoming")]
     api -->|"3. save row, status Received"| sql[("SQL: Documents")]
-    user -->|"GET /documents/{id}"| api
+    page -->|"GET /documents?clinicId="| api
+    page -->|"GET /documents/{id}"| api
 ```
 
 ## Goal
 
-A user uploads a PDF, JPEG or PNG. The file goes to Blob Storage. A row goes to SQL. The same file twice from one clinic gives one document.
+A user uploads a PDF, JPEG or PNG. The file goes to Blob Storage. A row goes to SQL. The same file twice from one clinic gives one document. A simple web page shows it all.
 
 ## Before you start
 
@@ -25,7 +27,7 @@ A user uploads a PDF, JPEG or PNG. The file goes to Blob Storage. A row goes to 
 
 Add `local.settings.json` to `.gitignore`.
 
-**Hint:** the current `.gitignore` has `.env`, but not `local.settings.json`. That file will hold your SQL password. After `git init`, prove it: `git check-ignore -v src/DocIntake.Functions/local.settings.json` must print a line.
+**Hint:** the current `.gitignore` has `.env`, but not `local.settings.json`. That file will hold your SQL password. After `git init`, prove it: `git check-ignore -v src/DocIntake.Functions/local.settings.json` must print a line. The GitHub repo is **public**, so do this before the first commit. A password that was pushed once is not secret any more.
 
 ### Step 2 — Add packages
 
@@ -47,6 +49,7 @@ Create `src/DocIntake.Core/Data/DocIntakeDb.cs` with `Document` and `DocIntakeDb
 **Hints**
 - Put it in Core. The API needs it now, and the Function needs it in Chapter 2.
 - The unique index must be on `ClinicId` **and** `Sha256`. With only `Sha256`, clinic B would get the document id of clinic A.
+- Add a second index on `ClinicId` and `CreatedAt`. The document list uses it.
 - SQL Server cannot index `nvarchar(max)`. Give the strings a max length.
 - `IsRowVersion()` makes SQL change the value on every update. Chapter 5 uses it for conflicts.
 
@@ -89,6 +92,9 @@ public class DocIntakeDb(DbContextOptions<DocIntakeDb> options) : DbContext(opti
 
             // Same file + same clinic = one document. Another clinic gets its own.
             e.HasIndex(d => new { d.ClinicId, d.Sha256 }).IsUnique();
+
+            // For the list: one clinic, newest first.
+            e.HasIndex(d => new { d.ClinicId, d.CreatedAt });
         });
     }
 }
@@ -121,7 +127,7 @@ public static partial class UploadRules
     /// <summary>Returns an error text, or null when the upload is fine.</summary>
     public static string? Validate(string? clinicId, long length, string? contentType, ReadOnlySpan<byte> firstBytes)
     {
-        if (clinicId is null || !ClinicIdPattern().IsMatch(clinicId))
+        if (!IsClinicId(clinicId))
             return "clinicId must be 1-50 characters: a-z, 0-9 or '-'.";
         if (length == 0) return "The file is empty.";
         if (length > MaxBytes) return "The file is larger than 10 MB.";
@@ -129,6 +135,8 @@ public static partial class UploadRules
         if (!SignatureMatches(contentType!, firstBytes)) return "The file content does not match its type.";
         return null;
     }
+
+    public static bool IsClinicId(string? value) => value is not null && ClinicIdPattern().IsMatch(value);
 
     public static string? ExtensionFor(string? contentType) => contentType switch
     {
@@ -155,7 +163,7 @@ public static partial class UploadRules
 
 ### Step 5 — Endpoints
 
-Create `src/DocIntake.Api/DocumentEndpoints.cs` with `POST /documents` and `GET /documents/{id}`.
+Create `src/DocIntake.Api/DocumentEndpoints.cs` with `POST /documents`, `GET /documents?clinicId=` and `GET /documents/{id}`.
 
 The order in `POST` matters:
 1. Validate. Return 400 if it is bad.
@@ -170,6 +178,8 @@ The order in `POST` matters:
 - Allow overwrite. The name contains the hash, so the same name means the same bytes. Without overwrite, a second try after a failed step 5 gets an error from Blob Storage.
 - Do not set `Id`. EF Core fills it in at `db.Documents.Add(doc)`, in an order that suits SQL Server.
 - Two requests can pass step 3 together. The unique index stops the second one. Catch SQL error 2601 or 2627 and return the first document.
+- The list needs a limit. Without `Take(50)`, it gets slower with every upload.
+- The list always needs a clinic id. Never return the documents of all clinics.
 
 <details>
 <summary>Full answer: `src/DocIntake.Api/DocumentEndpoints.cs`</summary>
@@ -191,6 +201,7 @@ public static class DocumentEndpoints
     public static void MapDocuments(this WebApplication app)
     {
         app.MapPost("/documents", UploadAsync).DisableAntiforgery();
+        app.MapGet("/documents", ListAsync);
         app.MapGet("/documents/{id:guid}", GetAsync);
     }
 
@@ -257,6 +268,20 @@ public static class DocumentEndpoints
         return Results.Created($"/documents/{doc.Id}", new { doc.Id, doc.Status });
     }
 
+    private static async Task<IResult> ListAsync(string? clinicId, DocIntakeDb db, CancellationToken ct)
+    {
+        if (!UploadRules.IsClinicId(clinicId))
+            return Results.Problem("clinicId must be 1-50 characters: a-z, 0-9 or '-'.", statusCode: 400);
+
+        var docs = await db.Documents.AsNoTracking()
+            .Where(d => d.ClinicId == clinicId)
+            .OrderByDescending(d => d.CreatedAt)
+            .Take(50)
+            .Select(d => new { d.Id, d.Status, d.FileName, d.CreatedAt, d.UpdatedAt })
+            .ToListAsync(ct);
+        return Results.Ok(docs);
+    }
+
     private static async Task<IResult> GetAsync(Guid id, DocIntakeDb db, CancellationToken ct)
     {
         var doc = await db.Documents.AsNoTracking()
@@ -275,7 +300,7 @@ public static class DocumentEndpoints
 
 ### Step 6 — Connect it in Program.cs
 
-Register the DbContext and the blob client. Then call `app.MapDocuments()`.
+Register the DbContext and the blob client. Then call `app.MapDocuments()`. Also turn on static files, so the API can show the web page.
 
 **Hint:** `JsonStringEnumConverter` makes the reply say `"Received"` and not `0`.
 
@@ -307,6 +332,9 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+
+app.UseDefaultFiles();   // "/" shows index.html
+app.UseStaticFiles();    // serves wwwroot/
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 app.MapDocuments();
@@ -340,7 +368,17 @@ dotnet ef database update -p src/DocIntake.Core -s src/DocIntake.Api
 
 **Hint:** `-p` is where the migration files go. `-s` is the app that has the settings.
 
-### Step 8 — Try it by hand
+### Step 8 — The web page
+
+The page is ready: `src/DocIntake.Api/wwwroot/index.html`. You do not have to write it. Read the `<script>` part, because it calls your endpoints.
+
+**Hints**
+- It is one file with Bootstrap. There is no build step.
+- The API serves the page, so page and API have the same address. You need no CORS setup.
+- File names go in with `textContent`, not `innerHTML`. A file name with HTML inside cannot run code.
+- The page asks again every 5 seconds while a document waits. In this chapter, every document stays "Waiting". The worker comes in Chapter 2.
+
+### Step 9 — Try it by hand
 
 ```bash
 mkdir -p samples
@@ -351,7 +389,51 @@ dotnet run --project src/DocIntake.Api
 curl -i -F clinicId=clinic-01 -F 'file=@samples/ok.pdf;type=application/pdf' http://localhost:5014/documents
 ```
 
+Then open `http://localhost:5014` and upload the same file on the page.
+
 **Hint:** `ok.pdf` is not a real PDF. It only has the right first bytes. Make the real fake letters for Chapter 3.
+
+### Step 10 — Show the page on GitHub Pages
+
+1. Create `.github/workflows/pages.yml`.
+2. On GitHub: Settings → Pages → Source → **GitHub Actions**.
+3. Push to `main`. The page address is in the workflow run.
+
+**Hints**
+- GitHub Pages only serves files. It cannot run the API or SQL.
+- The page sees the `github.io` address and shows sample data. Upload says that this is a demo.
+
+<details>
+<summary>Full answer: `.github/workflows/pages.yml`</summary>
+
+```yaml
+name: pages
+on:
+  push:
+    branches: [main]
+    paths: ['src/DocIntake.Api/wwwroot/**', '.github/workflows/pages.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: src/DocIntake.Api/wwwroot
+      - id: deployment
+        uses: actions/deploy-pages@v5
+```
+
+</details>
 
 ## Tests
 
@@ -480,6 +562,11 @@ public class UploadApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
 
         Assert.Equal(HttpStatusCode.Created, a.StatusCode);
         Assert.Equal(HttpStatusCode.Created, b.StatusCode);
+
+        // The list shows only the documents of the clinic you ask for.
+        var idA = (await a.Content.ReadFromJsonAsync<UploadReply>())!.Id;
+        var list = await client.GetFromJsonAsync<UploadReply[]>("/documents?clinicId=clinic-a");
+        Assert.Equal(idA, Assert.Single(list!).Id);
     }
 
     private static MultipartFormDataContent Form(string clinicId, string content)
@@ -502,6 +589,7 @@ public class UploadApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
 - [ ] `dotnet test` passes.
 - [ ] First upload → 201. Same upload again → 200 with the same id.
 - [ ] Same file with `clinicId=clinic-02` → 201 with a new id.
+- [ ] The web page uploads a file and shows it in the list. Another clinic ID does not show it.
 - [ ] A 12 MB file → 400. A `.txt` file → 400.
 - [ ] You see the blob in Azurite (Azure Storage Explorer).
 
@@ -526,7 +614,13 @@ There is no shared transaction. I write the blob first, so the worst case is an 
 Partly. I check size, type, first bytes and clinic id. I do not scan for viruses. The first bytes do not prove that the whole file is good.
 
 **Who can upload?**
-Right now, everyone. There is no login, and the caller can send any clinic id. In production, the clinic id must come from the user's token. `GET /documents/{id}` needs the same check.
+Right now, everyone. There is no login, and the caller can send any clinic id. In production, the clinic id must come from the user's token. Both `GET` endpoints need the same check. Now anyone who knows a clinic id can see its file names. That is fine only with fake data.
+
+**What happens when a clinic has 10,000 documents?**
+The list shows only the newest 50. There is no paging yet. I would add "older than this date" paging, because the index on clinic and date fits it.
+
+**Why plain HTML and not React?**
+The page has one form and one list. One file needs no build and also works on GitHub Pages. For a big review screen, I would think again.
 
 **Why not let the browser upload directly to Blob Storage?**
 That scales better, because the API does not carry the bytes. It needs short-lived upload links (SAS) and a check after the upload. For 10 MB files, the API is simpler.
@@ -536,4 +630,6 @@ The in-memory provider does not enforce the unique index. My most important test
 
 ## Commit
 
-`feat(api): add document upload with blob storage and sql`
+`feat(api): add document upload and list with blob storage and sql`
+
+`ci: publish web page to github pages`

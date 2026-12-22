@@ -108,7 +108,7 @@ docintake/
    ~~~bash
    az group create -n rg-docintake-dev -l westeurope
    ~~~
-5. `git init`, first commit, push to a private GitHub repo.
+5. `git init`, first commit, push to a public GitHub repo. First add `local.settings.json` to `.gitignore` ([chapter 1](workbench/01-upload-api.md), step 1).
 
 **Done when**
 - [ ] `dotnet build` and `dotnet test` pass.
@@ -136,9 +136,10 @@ docintake/
    - Insert the SQL row. Return `201 Created` + `Location: /documents/{id}`.
 
    Full code: [chapter 1](workbench/01-upload-api.md).
-4. `GET /documents/{id}` → id, status, file name, dates.
+4. `GET /documents/{id}` → id, status, file name, dates. `GET /documents?clinicId=` → the newest 50 of one clinic.
 5. EF migration: `dotnet ef migrations add Init -p src/DocIntake.Core -s src/DocIntake.Api` and `dotnet ef database update -p src/DocIntake.Core -s src/DocIntake.Api`.
-6. Make 5 fake sample documents in `samples/`: a referral letter in Word or Google Docs (patient name, date of birth, referring doctor, reason, date) → export as PDF. Make one photo of a printed copy (JPG) and one blank page.
+6. Web page `src/DocIntake.Api/wwwroot/index.html` (already written): the API serves it. GitHub Pages shows the same file with sample data.
+7. Make 5 fake sample documents in `samples/`: a referral letter in Word or Google Docs (patient name, date of birth, referring doctor, reason, date) → export as PDF. Make one photo of a printed copy (JPG) and one blank page.
 
 **Done when**
 - [ ] Upload a PDF → 201. Upload it again → 200 with the same id.
