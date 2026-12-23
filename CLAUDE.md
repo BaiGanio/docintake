@@ -26,6 +26,7 @@ cd src/DocIntake.Functions && func start  # from chapter 2 on
 - Follow `_TEMPLATE.md`. Use chapters 1–3 as the model. Update the table in `docs/workbench/README.md`.
 - Start with a Mermaid diagram of the components and their relations.
 - Steps have detailed hints. Main code is in a closed `<details>` block. Test code is open and exact, 2–3 tests at most.
+- End each step and each test part with a `**Commit:**` line, so commits stay small. If no tracked file changes, write "none" and why.
 - Q and A: questions from a job interviewer about this exact code. Honest answers, weak spots too.
 - Simple English, short sentences.
 - Build the code and run the tests in a temporary copy before you put them in a chapter. Apply the earlier chapters first. Say clearly what was not run.

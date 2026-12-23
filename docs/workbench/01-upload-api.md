@@ -29,6 +29,8 @@ Add `local.settings.json` to `.gitignore`.
 
 **Hint:** the current `.gitignore` has `.env`, but not `local.settings.json`. That file will hold your SQL password. After `git init`, prove it: `git check-ignore -v src/DocIntake.Functions/local.settings.json` must print a line. The GitHub repo is **public**, so do this before the first commit. A password that was pushed once is not secret any more.
 
+**Commit:** `chore: ignore local.settings.json`
+
 ### Step 2 — Add packages
 
 ```bash
@@ -41,6 +43,8 @@ dotnet tool install dotnet-ef --version '10.*'
 ```
 
 **Hint:** the project uses .NET 10, so keep EF Core on version 10 too.
+
+**Commit:** `build: add ef core and blob storage packages`
 
 ### Step 3 — Entity and DbContext
 
@@ -102,6 +106,8 @@ public class DocIntakeDb(DbContextOptions<DocIntakeDb> options) : DbContext(opti
 
 </details>
 
+**Commit:** `feat(core): add document entity and dbcontext`
+
 ### Step 4 — Upload rules
 
 Create `src/DocIntake.Core/UploadRules.cs`. One method takes the clinic id, size, content type and first bytes. It returns an error text or `null`.
@@ -160,6 +166,8 @@ public static partial class UploadRules
 ```
 
 </details>
+
+**Commit:** `feat(core): add upload rules`
 
 ### Step 5 — Endpoints
 
@@ -298,6 +306,8 @@ public static class DocumentEndpoints
 
 </details>
 
+**Commit:** `feat(api): add document upload, list and get endpoints`
+
 ### Step 6 — Connect it in Program.cs
 
 Register the DbContext and the blob client. Then call `app.MapDocuments()`. Also turn on static files, so the API can show the web page.
@@ -359,6 +369,8 @@ dotnet user-secrets set Sql 'Server=localhost,1433;Database=docintake;User Id=sa
 
 **Hint:** use single quotes. In zsh, `!` inside double quotes has a special meaning.
 
+**Commit:** `feat(api): connect sql, blob storage and web page`
+
 ### Step 7 — Create the database
 
 ```bash
@@ -367,6 +379,8 @@ dotnet ef database update -p src/DocIntake.Core -s src/DocIntake.Api
 ```
 
 **Hint:** `-p` is where the migration files go. `-s` is the app that has the settings.
+
+**Commit:** `feat(core): add init migration`
 
 ### Step 8 — The web page
 
@@ -377,6 +391,8 @@ The page is ready: `src/DocIntake.Api/wwwroot/index.html`. You do not have to wr
 - The API serves the page, so page and API have the same address. You need no CORS setup.
 - File names go in with `textContent`, not `innerHTML`. A file name with HTML inside cannot run code.
 - The page asks again every 5 seconds while a document waits. In this chapter, every document stays "Waiting". The worker comes in Chapter 2.
+
+**Commit:** none. You change no file here.
 
 ### Step 9 — Try it by hand
 
@@ -392,6 +408,41 @@ curl -i -F clinicId=clinic-01 -F 'file=@samples/ok.pdf;type=application/pdf' htt
 Then open `http://localhost:5014` and upload the same file on the page.
 
 **Hint:** `ok.pdf` is not a real PDF. It only has the right first bytes. Make the real fake letters for Chapter 3.
+
+#### Look inside: SQL and files
+
+**SQL, with DBeaver**
+
+1. Click **New Database Connection** and pick **SQL Server**.
+2. Fill in these values:
+
+   | Field | Value |
+   |---|---|
+   | Host | `localhost` |
+   | Port | `1433` |
+   | Database | `docintake` |
+   | Authentication | SQL Server Authentication |
+   | User name | `sa` |
+   | Password | `SQL_SA_PASSWORD` from `.env` |
+
+3. Tick **Trust server certificate**.
+4. Click **Test Connection**, then **Finish**.
+5. Open `docintake` → Schemas → `dbo` → Tables → `Documents`. Your upload is one row.
+
+**Files, with Azure Storage Explorer**
+
+1. Install it: `brew install --cask microsoft-azure-storage-explorer`.
+2. Open it and skip the sign-in. You need no Azure account.
+3. Open Emulator & Attached → Storage Accounts → (Emulator - Default Ports) → Blob Containers → `incoming`.
+4. Open the folders until you see the file.
+
+**Hints**
+- The SQL container signs its own certificate. Without the tick, DBeaver refuses it.
+- Before Step 7, `docintake` does not exist. Connect to `master` to test the connection earlier.
+- `incoming` appears after the first upload.
+- `ok.pdf` does not open in a PDF viewer, because it is not a real PDF.
+
+**Commit:** `chore(samples): add small upload sample`
 
 ### Step 10 — Show the page on GitHub Pages
 
@@ -435,6 +486,8 @@ jobs:
 
 </details>
 
+**Commit:** `ci: publish web page to github pages` (do this before the push)
+
 ## Tests
 
 You need Docker. The tests start their own SQL Server and Azurite, then delete them.
@@ -472,6 +525,8 @@ public class UploadRulesTests
         Assert.NotNull(UploadRules.Validate(clinicId, length, contentType, Pdf));
 }
 ```
+
+**Commit:** `test(core): cover upload rules` (only `UploadRulesTests.cs`)
 
 ### Tests 2 and 3 — The real API
 
@@ -584,6 +639,8 @@ public class UploadApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
 
 **Hint:** `MigrateAsync()` needs the migration from Step 7.
 
+**Commit:** `test(api): cover upload with real sql and azurite` (with the test `.csproj`)
+
 ## Done when
 
 - [ ] `dotnet test` passes.
@@ -630,6 +687,4 @@ The in-memory provider does not enforce the unique index. My most important test
 
 ## Commit
 
-`feat(api): add document upload and list with blob storage and sql`
-
-`ci: publish web page to github pages`
+You made one small commit after each step. `git status` must show nothing left to commit.
