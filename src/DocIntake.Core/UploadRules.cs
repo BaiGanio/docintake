@@ -19,7 +19,7 @@ public partial class UploadRules
         return null;
     }
 
-    private static bool IsClinicId(string? value) => value is not null && ClinicIdPattern().IsMatch(value);
+    public static bool IsClinicId(string? value) => value is not null && ClinicIdPattern().IsMatch(value);
 
     public static string? ExtensionFor(string? contentType) => contentType switch
     {
