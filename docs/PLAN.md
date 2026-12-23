@@ -15,38 +15,47 @@ A small document intake pipeline on Azure. A clinic uploads scanned documents (r
 
 ## Target architecture
 
-~~~
-                 (Phase 10) Logic App: email intake / notifications
-                                   │
- Clinic user ──► DocIntake.Api ──► Blob Storage  "incoming/<clinicId>/<yyyy>/<MM>/<sha256>.pdf"
-   (upload)        │   │                 │
-                   │   │                 │ BlobCreated  (Phase 9: Event Grid)
-                   │   ▼                 ▼
-                   │  Azure SQL     Service Bus queue  "documents-to-ocr"
-                   │  (Documents,        │
-                   │   status)           ▼
-                   │               Function: OcrWorker ──► Document Intelligence
-                   │                     │                   (prebuilt-layout)
-                   │                     ├──► Cosmos DB  "ocr-results"  (full OCR JSON, pk /clinicId)
-                   │                     └──► Azure SQL  status = NeedsReview | Extracted
-                   │
- Reviewer ───────► GET /review-queue, PUT fields, POST confirm
-                                         │
-                                         ▼
-                          Service Bus topic  "document-confirmed"
-                             ├── sub "export"  ──► Function: ExportWorker ──► Blob "exports/"
-                             └── sub "notify"  ──► Logic App ──► email
+```mermaid
+flowchart TB
+    user["Clinic user"] -->|"upload"| api["DocIntake.Api"]
+    reviewer["Reviewer"] -->|"review queue, fix fields, confirm"| api
+    mail["Logic App: email intake<br/>(phase 10, bonus)"] -.->|"attachment"| blob
 
- Everything ──► Application Insights / Log Analytics (one correlation id end to end)
-~~~
+    api -->|"file"| blob[("Blob Storage<br/>incoming/")]
+    api -->|"row"| sql[("Azure SQL<br/>Documents")]
+    api -.->|"direct send<br/>(phases 2 to 8)"| queue["Service Bus queue<br/>documents-to-ocr"]
+    blob -->|"BlobCreated"| eg["Event Grid<br/>(phase 9)"]
+    eg --> queue
+
+    queue --> ocr["Function: OcrWorker"]
+    ocr -->|"prebuilt-layout"| di["Document Intelligence"]
+    ocr -->|"OCR JSON"| cosmos[("Cosmos DB<br/>ocr-results")]
+    ocr -->|"status"| sql
+
+    api -->|"DocumentConfirmed"| topic["Service Bus topic<br/>document-confirmed"]
+    topic -->|"sub: export"| export["Function: ExportWorker"]
+    topic -->|"sub: notify"| notify["Logic App<br/>(phase 10)"]
+    export -->|"JSON"| exports[("Blob Storage<br/>exports/")]
+    notify --> email["Email"]
+```
+
+- **Blob name:** `incoming/<clinicId>/<yyyy>/<MM>/<sha256>.<ext>`
+- **Cosmos DB partition key:** `/clinicId`
+- **Monitoring:** every part sends data to Application Insights / Log Analytics, with one correlation id end to end.
 
 **Status flow** (`DocIntake.Core/DocumentStatus.cs`):
 
-~~~
-Received ──► Processing ──► Extracted ───┐
-                 │      └─► NeedsReview ─┴─► Confirmed
-                 └────────► Failed  (message dead-lettered)
-~~~
+```mermaid
+stateDiagram-v2
+    direction LR
+    [*] --> Received
+    Received --> Processing
+    Processing --> Extracted
+    Processing --> NeedsReview
+    Processing --> Failed: message dead-lettered
+    Extracted --> Confirmed
+    NeedsReview --> Confirmed
+```
 
 ---
 
