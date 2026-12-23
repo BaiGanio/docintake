@@ -7,8 +7,6 @@ using Microsoft.Extensions.Azure;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddOpenApi();
-
-builder.Services.AddOpenApi();
 builder.Services.AddProblemDetails();
 
 builder.Services.ConfigureHttpJsonOptions(o =>
